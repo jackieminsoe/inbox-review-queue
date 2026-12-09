@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="An interactive inbox triage demo using fictional email.">
+<title>Inbox Review Queue</title>
+<style>
+:root{color-scheme:light;--ink:#152923;--muted:#52665e;--green:#215d48;--line:#dce6df;--surface:#fff;--paper:#f3f7f3;--amber:#854518}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif}button{font:inherit;cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid #428b70;outline-offset:3px}.top{background:#173b30;color:#fff}.wrap{max-width:1120px;margin:auto;padding:0 24px}.top .wrap{padding-top:31px;padding-bottom:33px;display:flex;justify-content:space-between;align-items:center;gap:20px}h1{font-size:clamp(1.75rem,5vw,3rem);letter-spacing:-.045em;line-height:1.08;margin:7px 0}.top p{margin:0;color:#cce3d6}.mode{font-size:.87rem;color:#cce3d6}.reset{border:1px solid #668d7d;border-radius:9px;background:transparent;color:#fff;padding:8px 13px;white-space:nowrap}main{padding-top:25px!important;padding-bottom:40px!important}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px}.metric,.panel{background:white;border:1px solid var(--line);border-radius:15px}.metric{padding:15px 18px}.metric span{color:var(--muted);font-size:.88rem}.metric strong{display:block;font-size:1.7rem;line-height:1.25}.metric small{color:var(--muted)}.tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}.tabs button,.ghost{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:7px 11px}.tabs button[aria-pressed=true]{background:#dceee3;border-color:#98bea9;color:#143f30;font-weight:650}.panel{overflow:hidden}.bar,.row{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center}.bar{background:#f8faf8;flex-wrap:wrap}.bar div{flex:1;min-width:130px}.primary{border:0;border-radius:8px;background:var(--green);color:#fff;padding:8px 13px}.row:last-child{border-bottom:0}.row input{accent-color:var(--green);width:17px;height:17px;flex:none}.row details{flex:1;min-width:0}.row summary{cursor:pointer;overflow-wrap:anywhere}.subject{font-weight:650}.meta,.reason{color:var(--muted);font-size:.9rem}.reason{margin:5px 0 0 16px}.late{color:var(--amber);font-weight:650}.empty{padding:22px}.status{min-height:1.6em;margin-top:12px;color:var(--green)}h2{font-size:1.08rem;margin:0}.history{margin-top:15px}.history summary{cursor:pointer;font-weight:650}.history ul{padding-left:20px}.topic{color:var(--green);font-weight:650}.row .ghost{font-size:.88rem}@media(max-width:575px){.wrap{padding-left:14px;padding-right:14px}.top .wrap{align-items:flex-start;flex-direction:column}.metric{padding:10px}.metric strong{font-size:1.4rem}.metric small{display:block}.row,.bar{padding:12px}.row{gap:7px}}
+.decisions{display:flex;gap:6px;flex-wrap:wrap}.decisions button[aria-pressed=true]{background:#dceee3;border-color:#98bea9}.feedback{margin:0 0 12px;color:var(--muted);font-size:.9rem}@media(max-width:575px){.row{flex-wrap:wrap}.decisions{flex-basis:100%}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><div><div class="mode">Portfolio demo · Synthetic email</div><h1>Inbox Review Queue</h1><p>Review what needs attention and clear what doesn’t.</p></div><button class="reset" id="reset">Reset demo</button></div></header>
+<main class="wrap">
+<section class="stats" aria-label="Inbox counts">
+<div class="metric"><span>In the inbox</span><strong id="current"></strong><small id="target"></small></div>
+<div class="metric"><span>After selected moves</span><strong id="projected"></strong><small id="selection-count"></small></div>
+<div class="metric"><span>Routine mail past 24 hours</span><strong id="overdue"></strong><small>Ready for review</small></div>
+</section>
+<nav class="tabs" aria-label="Review queues" id="tabs"></nav>
+<p class="feedback" id="feedback"></p>
+<section class="panel" aria-labelledby="queue-title">
+<div class="bar"><div><h2 id="queue-title"></h2><span id="queue-note" class="meta"></span></div><button class="ghost" id="select-all">Select all</button><button class="primary" id="apply">Move approved threads</button></div>
+<div id="rows"></div>
+</section>
+<div class="status" role="status"><span id="status"></span> <button class="ghost" id="undo" hidden>Undo</button></div>
+<details class="history"><summary>Activity log</summary><ul id="history"></ul></details>
+</main>
+<script>
+"use strict";
+const target = 20;
+const queues = [
+  ["act", "Act Today", "Open items, sorted by urgency."],
+  ["read", "Read Later", "Select useful reading to move out of the demo inbox."],
+  ["archive", "Archive Queue", "Review the reason before moving routine or completed threads."],
+  ["review", "Needs Review", "Uncertain and protected threads stay in the inbox."],
+  ["moved", "Moved", "Browse threads you moved and return them to the demo inbox."]
+];
+const groups = {
+  act: [
+    ["Account Security", "New sign-in to your account", 2, "Check whether the device is yours.", "Today · 10 a.m."],
+    ["Northstar Logistics", "Choose an interview time", 4, "Reply with one of the offered interview slots.", "Today · noon"],
+    ["City Utilities", "Water bill payment due", 5, "Check the payment status and pay if outstanding.", "Today · 5 p.m."],
+    ["Railway Travel", "Departure changed", 8, "Confirm the new departure time before travel tomorrow.", "Today"],
+    ["Operations Team", "Review the shift handoff", 6, "Send feedback on the staffing section.", "Tomorrow · 9 a.m."]
+  ],
+  read: [
+    ["Agent Systems Weekly", "Evaluating tool-using agents", 11, "A practical rubric for scoring agent decisions.", "AI"],
+    ["Python Study Notes", "Practice reading CSV files", 23, "A short exercise for Python practice.", "Python"],
+    ["Operations Review", "What changes when volume forecasts miss", 9, "Examples of capacity planning trade-offs.", "Supply chain"],
+    ["Career Brief", "How to frame a portfolio walkthrough", 27, "Prompts for explaining your design choices.", "Career"],
+    ["Agent Systems Weekly", "Human review for uncertain actions", 32, "Examples of when to leave a decision to the user.", "AI"]
+  ],
+  archive: [
+    ["Ridge Outfitters", "Weekend sale ends tonight", 31, "Expired retail promotion."],
+    ["Parcel Desk", "Return completed", 42, "The return was accepted and the refund posted."],
+    ["Market Community", "Three new community posts", 28, "Routine digest with no action requested."],
+    ["Film Night", "This week’s picks", 26, "Routine entertainment roundup."],
+    ["Local Listings", "New listings in the area", 33, "Automated listing digest."],
+    ["Facilities", "Meeting room change confirmed", 51, "Everyone acknowledged the change."],
+    ["Ridge Outfitters", "Last chance for member pricing", 45, "Expired retail promotion."],
+    ["Community Studio", "January highlights", 22, "Routine newsletter outside your selected interests."],
+    ["Home Goods Weekly", "Seasonal picks", 29, "Retail promotion with no pending order."],
+    ["Local Listings", "Recently sold homes", 38, "Routine listing recap."],
+    ["Film Night", "New releases this Friday", 20, "Routine entertainment roundup."],
+    ["Cafe Club", "New seasonal drinks", 49, "Retail promotion."],
+    ["Event Desk", "Workshop attendance confirmed", 46, "The workshop ended and there is no follow-up."],
+    ["Market Community", "Popular posts this week", 19, "Routine digest with no action requested."]
+  ],
+  review: [
+    ["Parcel Desk", "Your return label", 41, "Starred. The thread does not confirm whether you used the label."],
+    ["Brightwater Research", "Invitation to a paid interview", 30, "The invitation has no confirmed closing date."],
+    ["Account Services", "Monthly statement available", 27, "Protected account record."]
+  ]
+};
+const messages = Object.entries(groups).flatMap(([group, records]) => records.map(([sender, subject, age, reason, detail], i) => ({id: group + i, group, sender, subject, age, reason, detail})));
+const key = "inbox-review-queue-v1";
+let data = { moved: {}, kept: {}, history: [] };
+try {
+  const saved = JSON.parse(localStorage.getItem(key));
+  if (saved && saved.moved && Array.isArray(saved.history)) data = { ...data, ...saved };
+} catch {}
+let active = "act";
+const selected = new Set();
+let last = null;
+const byId = id => document.getElementById(id);
+function node(tag, value, cls) {
+  const element = document.createElement(tag);
+  if (value !== undefined) element.textContent = value;
+  if (cls) element.className = cls;
+  return element;
+}
+function save() { try { localStorage.setItem(key, JSON.stringify(data)); } catch {} }
+function eligible(m) { return m.group === "read" || m.group === "archive"; }
+function setStatus(message) { byId("status").textContent = message; }
+function changeMoves(ids, restore = false) {
+  const valid = messages.filter(m => ids.includes(m.id) && eligible(m) &&
+    (restore ? Boolean(data.moved[m.id]) : !data.moved[m.id] && !data.kept[m.id]));
+  if (!valid.length) return;
+  last = { ...data.moved };
+  for (const m of valid) {
+    if (restore) delete data.moved[m.id];
+    else data.moved[m.id] = m.group;
+    selected.delete(m.id);
+  }
+  const count = valid.length;
+  const msg = restore ? "Returned " + count + " to the inbox." : "Moved " + count + " out of the inbox.";
+  data.history.unshift(msg);
+  save();
+  setStatus(msg);
+  render();
+}
+function renderMetrics() {
+  const inbox = messages.filter(m => !data.moved[m.id]);
+  const projection = inbox.length - selected.size;
+  byId("current").textContent = inbox.length + " / " + target;
+  byId("target").textContent = inbox.length > target ? (inbox.length - target) + " over target" : (target - inbox.length) + " spaces available";
+  byId("projected").textContent = projection;
+  byId("selection-count").textContent = selected.size + " selected";
+  byId("overdue").textContent = inbox.filter(m => eligible(m) && !data.kept[m.id] && m.age >= 24).length;
+  byId("apply").disabled = !selected.size;
+  byId("feedback").textContent = selected.size + " approved and waiting to move · " +
+    Object.keys(data.kept).length + " kept · " + Object.keys(data.moved).length + " moved";
+}
+function restoreDecisionFocus(id, index) {
+  byId("rows").querySelector('[data-thread="' + id + '"]')?.children[index]?.focus();
+}
+function render() {
+  renderMetrics();
+  const visible = messages.filter(m => active === "moved" ? data.moved[m.id] : !data.moved[m.id] && m.group === active);
+  const tabButtons = queues.map(([group, name]) => {
+    const count = messages.filter(m => group === "moved" ? data.moved[m.id] : !data.moved[m.id] && m.group === group).length;
+    const button = node("button", name + " · " + count);
+    button.setAttribute("aria-pressed", String(group === active));
+    button.onclick = () => {
+      active = group;
+      render();
+      byId("tabs").querySelector('[aria-pressed="true"]').focus();
+    };
+    return button;
+  });
+  byId("tabs").replaceChildren(...tabButtons);
+  const [, title, note] = queues.find(q => q[0] === active);
+  byId("queue-title").textContent = title;
+  byId("queue-note").textContent = note;
+  const selectAll = byId("select-all");
+  const candidates = visible.filter(m => eligible(m) && !data.kept[m.id]);
+  selectAll.hidden = !candidates.length || !["read", "archive"].includes(active);
+  function refreshSelection() {
+    const approvedAll = candidates.length > 0 && candidates.every(m => selected.has(m.id));
+    selectAll.textContent = approvedAll ? "Clear queue approvals" : "Approve all in this queue";
+    renderMetrics();
+  }
+  selectAll.onclick = () => {
+    const clear = candidates.every(m => selected.has(m.id));
+    for (const m of candidates) {
+      if (clear) selected.delete(m.id);
+      else selected.add(m.id);
+    }
+    render();
+    selectAll.focus();
+  };
+  refreshSelection();
+  const rows = visible.map(m => {
+    const row = node("article", undefined, "row");
+    const details = node("details");
+    const summary = node("summary");
+    const meta = node("div", undefined, "meta");
+    if (m.group === "read") meta.append(node("span", m.detail + " · ", "topic"));
+    meta.append(m.sender + " · ");
+    meta.append(node("span", m.age + " hours old", eligible(m) && m.age >= 24 ? "late" : ""));
+    if (m.group === "act") meta.append(" · Due " + m.detail);
+    summary.append(node("span", m.subject, "subject"), meta);
+    details.append(summary, node("p", m.reason, "reason"));
+    row.append(details);
+    if (active !== "moved" && eligible(m)) {
+      const actions = node("div", undefined, "decisions");
+      const approve = node("button", "Approve", "ghost");
+      const keep = node("button", "Keep", "ghost");
+      approve.setAttribute("aria-label", "Approve move for " + m.subject);
+      keep.setAttribute("aria-label", "Keep " + m.subject + " in inbox");
+      approve.setAttribute("aria-pressed", String(selected.has(m.id)));
+      keep.setAttribute("aria-pressed", String(Boolean(data.kept[m.id])));
+      approve.onclick = () => {
+        if (data.kept[m.id]) delete data.kept[m.id];
+        if (selected.has(m.id)) selected.delete(m.id);
+        else selected.add(m.id);
+        save();
+        setStatus(selected.has(m.id) ? "Approved for your next batch." : "Approval cleared.");
+        render();
+        restoreDecisionFocus(m.id, 0);
+      };
+      keep.onclick = () => {
+        selected.delete(m.id);
+        if (data.kept[m.id]) delete data.kept[m.id];
+        else data.kept[m.id] = true;
+        save();
+        setStatus(data.kept[m.id] ? "Kept in the demo inbox." : "Keep decision cleared.");
+        render();
+        restoreDecisionFocus(m.id, 1);
+      };
+      actions.dataset.thread = m.id;
+      actions.append(approve, keep);
+      row.append(actions);
+    }
+    if (active === "moved") {
+      const button = node("button", "Return to Inbox", "ghost");
+      button.onclick = () => changeMoves([m.id], true);
+      row.append(button);
+    }
+    return row;
+  });
+  byId("rows").replaceChildren(...(rows.length ? rows : [node("p", "No conversations in this queue.", "empty")]));
+  byId("undo").hidden = !last;
+  byId("history").replaceChildren(...(data.history.length ? data.history : ["No moves yet."]).map(h => node("li", h)));
+}
+byId("apply").onclick = () => changeMoves([...selected]);
+byId("undo").onclick = () => {
+  if (!last) return;
+  data.moved = last;
+  last = null;
+  data.history.unshift("Undid the last move.");
+  save();
+  setStatus("Last move undone.");
+  render();
+};
+byId("reset").onclick = () => {
+  data = { moved: {}, kept: {}, history: [] };
+  selected.clear();
+  active = "act";
+  last = null;
+  save();
+  setStatus("Demo reset.");
+  render();
+};
+render();
+</script>
+</body>
+</html>
